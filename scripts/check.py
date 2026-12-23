@@ -1,7 +1,13 @@
-"""Validate the committed self-contained artifact, without executing the game."""
+"""Validate the self-contained artifact(s), without executing the game.
+
+Checks index.html (the playable reference) and, if present, dist/index.html (the build output).
+Pass paths as arguments to check other files.
+"""
 from html.parser import HTMLParser
 from pathlib import Path
+import re
 import subprocess
+import sys
 import tempfile
 
 class Artifact(HTMLParser):
@@ -22,12 +28,23 @@ class Artifact(HTMLParser):
         if tag == 'script' and self.script is not None:
             self.scripts.append(''.join(self.script)); self.script = None
 
-p = Artifact(); p.feed(Path('index.html').read_text())
-required = {'title', 'start', 'hud', 'caption', 'choices', 'ending', 'replay', 'sound', 'full'}
-if required - p.ids: raise ValueError('missing controls: ' + ', '.join(sorted(required - p.ids)))
-if p.canvases != 1 or not p.scripts: raise ValueError('expected canvas and embedded JavaScript')
-with tempfile.TemporaryDirectory() as tmp:
-    for i, script in enumerate(p.scripts):
-        target = Path(tmp) / (str(i) + '.mjs'); target.write_text(script)
-        subprocess.run(['node', '--check', str(target)], check=True)
-print('Artifact structure and embedded JavaScript syntax pass. Gameplay is a separate manual gate.')
+def check(path):
+    text = Path(path).read_text()
+    p = Artifact(); p.feed(text)
+    required = {'title', 'start', 'hud', 'caption', 'choices', 'ending', 'replay', 'sound', 'full'}
+    if required - p.ids: raise ValueError(path + ': missing controls: ' + ', '.join(sorted(required - p.ids)))
+    if p.canvases != 1 or not p.scripts: raise ValueError(path + ': expected canvas and embedded JavaScript')
+    if re.search(r'<link[^>]+rel=["\']?stylesheet', text) or re.search(r'url\((?!data:)["\']?(?:https?:)?//', text):
+        raise ValueError(path + ': external stylesheet or font: self-contained artifact expected')
+    if 'SIL OPEN FONT LICENSE' not in text or 'The MIT License' not in text:
+        raise ValueError(path + ': font (OFL) or three.js (MIT) licence notice missing')
+    with tempfile.TemporaryDirectory() as tmp:
+        for i, script in enumerate(p.scripts):
+            target = Path(tmp) / (str(i) + '.mjs'); target.write_text(script)
+            subprocess.run(['node', '--check', str(target)], check=True)
+    print(path + ': structure, licence notices and embedded JavaScript syntax pass.')
+
+paths = sys.argv[1:] or ['index.html'] + (['dist/index.html'] if Path('dist/index.html').exists() else [])
+for path in paths:
+    check(path)
+print('Gameplay is a separate gate: npm run playthrough.')
