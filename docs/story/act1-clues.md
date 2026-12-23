@@ -1,0 +1,61 @@
+# Act I clue sheet: The Vanished Host
+
+Source of truth for the text: `src/story.js` (identical to the committed reference bundle; verified, see the PR).
+Status of this sheet: read from the story data and confirmed by the scripted playthrough (`npm run playthrough`). It is **not** a player test.
+
+## Timeline (as the player can reconstruct it)
+
+| Time | Event | Where the player learns it |
+|---|---|---|
+| 2:30 | The painter finishes the balcony rail; the terracotta paint stays wet | Conservatory Terrace, "Look at the railing" (`fact_wet_paint`) |
+| 3:00 | Funicular cable snaps, the car has not moved since | Funicular Landing, "Read the station notice" (`fact_broken_funicular`; the station sign also reads "OUT OF SERVICE 3:00 PM") |
+| 3:15 | High tide: only the bell is above water on the lower pier | Aquamarine Pool Deck, "Look over the sea wall" (`fact_high_tide`; the sign reads "HIGH WATER 3:15 PM") |
+| 3:30 | Valentina's alibi: "I took the funicular down" | Testimony beat 1 |
+| 3:45 | Valentina climbs onto the balcony to take back a contract | Confession (`val_confess`) |
+| 4:00 | "At four, Lorenzo Bellini disappeared from his locked conservatory" | Intro line (`intro`) |
+
+## Facts, where they are, what they break
+
+| Fact | Found at (x) | Caption | Contradicts | Her pre-written pivot after you confront her |
+|---|---|---|---|---|
+| Wet paint on the rail, 2:30 | Conservatory Terrace (755), after the scene caption "An overturned espresso. A shattered monocle. And that pool of red? Only aperitif." | "The painter finished at half past two. The terracotta on the rail is still wet." | Beat 3, "Spotless hands": "I certainly never touched Lorenzo's balcony rail. Look at my gloves!" | "How very persistent that colour is." Then the glove line: terracotta on her right glove |
+| Snapped cable, 3:00 | Funicular Landing (2940) | "Three o’clock. A snapped cable. The car hasn’t moved since." | Beat 1, "The descent": "At half past three I took the funicular down." | "Well, yes. It was hanging there. Quite useless." |
+| High tide, 3:15 | Aquamarine Pool Deck (2230) | "Since a quarter past three, the only thing above water on the lower pier has been the bell." | Beat 2, "An afternoon read": "I spent a perfectly dry half hour reading on the pier." | "Oh, very well. The waves were coming over the steps." |
+
+Gating: Valentina (x ≈ 1370 on the walk, between the first and second hotspot) only starts testimony once all three facts are found. Before that she says "Take a turn about the grounds first, darling. I'll be here." The idle hint line names the nearest unfound spot ("The conservatory balcony", "The lower cove", "The funicular station"), then "Valentina at the espresso bar" once all three are found.
+
+Testimony always runs in the same order (cable, tide, paint), whatever order the facts were found in.
+
+## Confession and hook (after beat 3)
+
+1. `glove`: terracotta on her right glove.
+2. `val_confess`: climbed onto the balcony at a quarter to four for a contract.
+3. `val_contract`: her name on the plans for a "singing fountain".
+4. `val_missing`: the conservatory was already empty, aperitif still swirling.
+5. `val_latch`: a hidden brass floor latch beneath the espresso table was clicking shut. This is the hook for the next act ("The Architect’s Trapdoor").
+
+## Asides (optional, one per beat, no effect on the outcome)
+
+| Beat | Aside | Her answer |
+|---|---|---|
+| 1 | "Was it crowded?" | "Just me, my hat and a very small dog. The dog got off first." |
+| 2 | "What were you reading?" | "My memoirs. I find the second volume particularly difficult to put down." |
+| 3 | "Did you see Lorenzo?" | "I hardly saw the man all summer. Not since he took up the accordion." |
+
+## Open findings (not fixed here; follow-up issue)
+
+### F1. Testimony cannot be failed (fairness)
+Taking the aside removes it and leaves only the contradiction; the contradiction is the only other button and its wording already names the fact ("The cable snapped at three.", "The pier was underwater.", "May I see your right glove?"). The player collects three facts but is never asked to pick or match one. The deduction is done by the button text, so the puzzle checks "did you walk to three places", not "did you understand". Decide whether that is the intended difficulty for Act I before adding more acts.
+Evidence: `src/game.js` (`activate`, `isAsideChoice`), reproduced by the playthrough (after the aside, exactly one button remains).
+
+### F2. Timeline continuity: "at four" versus "a quarter to four"
+The intro says Lorenzo disappeared "at four". The confession puts Valentina on the balcony at a quarter to four and says the conservatory "was already empty". So he was gone by 3:45 at the latest, and the 4:00 in the intro cannot be the time he vanished. Either the intro time or the confession time needs to change, and "locked conservatory" needs one line to explain how she climbed in from the balcony.
+Evidence: `intro` and `val_confess`/`val_missing` in `src/story.js`.
+
+## Further observations for the triage (not in scope of #3)
+
+- The scene caption names a "shattered monocle", an overturned espresso and a pool of aperitif. The aperitif and the espresso table come back in the confession (`val_missing`, `val_latch`); the monocle never does. A clue that never pays off reads as noise on a second playthrough.
+- The aside is the first button in beats 1 and 3 and the second in beat 2, so the contradiction key (1 or 2) changes between beats. Mouse and touch are unaffected.
+- The dialogue table has 20 lines (the issue text said 21). All 20 are reachable in one playthrough: the intro, scene, 3 facts, the brush-off, 3 alibis, 3 pivots, 3 aside answers, glove and 4 confession lines.
+- Voices are absent by design: every line plays a synthesized tone cadence.
+- The "HIGH WATER" sign texture renders poorly in the `?compat` software renderer (the "H" glyphs look like bars). Not checked under WebGL.

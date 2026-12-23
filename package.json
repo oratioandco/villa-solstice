@@ -1,0 +1,21 @@
+{
+  "name": "villa-solstice",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The Vanished Host: Villa Solstice, Act I (browser game).",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "playthrough": "node scripts/playthrough.mjs",
+    "check": "./scripts/check.sh"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.1",
+    "vite": "8.4.5",
+    "vite-plugin-singlefile": "2.3.4"
+  }
+}
