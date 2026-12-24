@@ -20,7 +20,7 @@ const JOURNALIST = 'The Journalist';
 const VALENTINA = 'Contessa Valentina';
 
 const LINES = {
-  intro: [JOURNALIST, 'At four, Lorenzo Bellini disappeared from his locked conservatory. Dinner was still scheduled for six.'],
+  intro: [JOURNALIST, 'By four, Lorenzo Bellini had vanished from his locked conservatory. Dinner was still scheduled for six.'],
   scene: [JOURNALIST, 'An overturned espresso. A shattered monocle. And that pool of red? Only aperitif.'],
   wetPaint: [JOURNALIST, 'The painter finished at half past two. The terracotta on the rail is still wet.'],
   highTide: [JOURNALIST, 'Since a quarter past three, the only thing above water on the lower pier has been the bell.'],
@@ -32,12 +32,23 @@ const LINES = {
   tide: [VALENTINA, 'Oh, very well. The waves were coming over the steps.'],
   beat3: [VALENTINA, 'I sat by the pool. I certainly never touched Lorenzo’s balcony rail. Look at my gloves!'],
   paint: [VALENTINA, 'How very persistent that colour is.'],
+  replyCable: [JOURNALIST, 'The cable snapped at three.'],
+  replyTide: [JOURNALIST, 'The pier was underwater.'],
+  replyPaint: [JOURNALIST, 'May I see your right glove?'],
+  wrong1: [VALENTINA, 'Fascinating, darling. And what has that to do with the funicular?'],
+  wrong2: [VALENTINA, 'Perhaps so. But I was speaking of the pier.'],
+  wrong3: [VALENTINA, 'You do wander. We were admiring my gloves.'],
   glove: [JOURNALIST, 'There it was. The exact terracotta of Lorenzo’s balcony, on the silk of her right glove.'],
   confess: [VALENTINA, 'Very well. At a quarter to four I climbed onto Lorenzo’s balcony. I wanted a contract back.'],
   contract: [VALENTINA, 'He’d put my name on the plans for a singing fountain. A singing fountain, darling!'],
   missing: [VALENTINA, 'But the conservatory was already empty. The aperitif was still swirling on the floor.'],
   latch: [VALENTINA, 'Then I heard it. Beneath the espresso table, a hidden brass floor latch was slowly clicking shut.'],
 };
+
+// Same three clues, same order, in every testimony. Index 3 is the joke question.
+const CLUE_LABELS = ['Wet paint on the balcony rail (2:30)', 'High tide over the pier (3:15)', 'Snapped funicular cable (3:00)'];
+const CLUE = { paint: 0, tide: 1, cable: 2 };
+const SLOTS = ['#action', '#aside', '#opt3', '#opt4'];
 
 const VIEWPORTS = {
   desktop: { viewport: { width: 1280, height: 800 }, touch: false },
@@ -93,9 +104,9 @@ async function run(name, browser) {
     throw new StepError(`${step}: expected caption "${text}" by ${speaker}, last caption was "${last?.text}" by ${last?.speaker}`);
   }
 
-  const buttons = () => page.evaluate(() => ['action', 'aside'].map((id) => {
+  const buttons = () => page.evaluate(() => ['action', 'aside', 'opt3', 'opt4'].map((id) => {
     const b = document.getElementById(id);
-    return b.hidden ? null : b.textContent.replace(/^\s*(E|1|2)\s+/, '').trim();
+    return b.hidden ? null : b.textContent.replace(/^\s*(E|1|2|3|4)\s+/, '').trim();
   }));
 
   async function waitButton(step, label, timeout = 20000) {
@@ -112,7 +123,7 @@ async function run(name, browser) {
 
   async function press(step, label) {
     const idx = await waitButton(step, label);
-    await page.locator(idx === 0 ? '#action' : '#aside').click();
+    await page.locator(SLOTS[idx]).click();
     log(`${step}: pressed "${label}"`);
   }
 
@@ -167,59 +178,166 @@ async function run(name, browser) {
     if ((await label()) !== 'Mute sound') throw new StepError(`mute: expected "Mute sound" after second click, got "${await label()}"`);
     log('mute toggle ok');
 
-    // Three hotspots, in the order a player meets them.
-    await walkTo('hotspot 1 (terrace)', 'Examine the balcony', 1);
-    await press('hotspot 1', 'Examine the balcony');
-    await expectCaption('hotspot 1 scene', LINES.scene);
-    await page.waitForTimeout(2500); // let the close-up camera settle for the screenshot
-    await shot('2-hotspot');
-    await press('hotspot 1', 'Look at the railing');
-    await expectCaption('hotspot 1 wet paint', LINES.wetPaint);
-    await press('hotspot 1', 'Return to the terrace');
+    async function toFirstTestimony() {
+      await walkTo('hotspot 1 (terrace)', 'Examine the balcony', 1);
+      await press('hotspot 1', 'Examine the balcony');
+      await expectCaption('hotspot 1 scene', LINES.scene);
+      await page.waitForTimeout(2500); // let the close-up camera settle for the screenshot
+      await shot('2-hotspot');
+      await press('hotspot 1', 'Look at the railing');
+      await expectCaption('hotspot 1 wet paint', LINES.wetPaint);
+      await press('hotspot 1', 'Return to the terrace');
 
-    await walkTo('hotspot 2 (pool deck)', 'Look over the sea wall', 1);
-    await press('hotspot 2', 'Look over the sea wall');
-    await expectCaption('hotspot 2 high tide', LINES.highTide);
-    await press('hotspot 2', 'Return to the terrace');
+      await walkTo('hotspot 2 (pool deck)', 'Look over the sea wall', 1);
+      await press('hotspot 2', 'Look over the sea wall');
+      await expectCaption('hotspot 2 high tide', LINES.highTide);
+      await press('hotspot 2', 'Return to the terrace');
 
-    await walkTo('hotspot 3 (funicular)', 'Read the station notice', 1);
-    await press('hotspot 3', 'Read the station notice');
-    await expectCaption('hotspot 3 funicular', LINES.funicular);
-    await press('hotspot 3', 'Return to the terrace');
+      await walkTo('hotspot 3 (funicular)', 'Read the station notice', 1);
+      await press('hotspot 3', 'Read the station notice');
+      await expectCaption('hotspot 3 funicular', LINES.funicular);
+      await press('hotspot 3', 'Return to the terrace');
 
-    // Valentina, all three facts known: the button must offer questioning, not just a greeting.
-    await walkTo('valentina', 'Question Valentina', -1);
-    await press('valentina', 'Question Valentina');
+      // Valentina, all three facts known: the button must offer questioning, not just a greeting.
+      await walkTo('valentina', 'Question Valentina', -1);
+      await press('valentina', 'Question Valentina');
+    }
 
-    // Beat 1: aside once, then contradiction.
+    const guide = () => page.evaluate(() => document.getElementById('guide').textContent);
+    const joke = (b) => b.filter((x, i) => i === 3 && x).length;
+
+    // The three clues are the same, in the same order, in every testimony; the joke is marked apart.
+    async function expectChoices(step, jokeLabel) {
+      const b = await waitButton(step, CLUE_LABELS[0]);
+      const now = await buttons();
+      if (b !== 0 || now.slice(0, 3).join('|') !== CLUE_LABELS.join('|')) {
+        throw new StepError(`${step}: expected the three clues in order, buttons were ${JSON.stringify(now)}`);
+      }
+      if (now[3] !== jokeLabel) throw new StepError(`${step}: expected joke "${jokeLabel}", got ${JSON.stringify(now[3])}`);
+      const classes = await page.evaluate(() => ['action', 'aside', 'opt3', 'opt4'].map((id) => document.getElementById(id).className));
+      if (!classes[3].includes('joke') || classes.slice(0, 3).some((c) => c.includes('joke'))) {
+        throw new StepError(`${step}: the joke must look different from the clues, classes were ${JSON.stringify(classes)}`);
+      }
+    }
+
+    // Layout: every visible choice and the caption fit on screen without overlap; touch targets >= 44 px.
+    async function expectLayout(step) {
+      const boxes = await page.evaluate(() => {
+        const rect = (el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, h: r.height }; };
+        return {
+          caption: rect(document.getElementById('caption')),
+          buttons: ['action', 'aside', 'opt3', 'opt4'].map(document.getElementById.bind(document)).filter((b) => !b.hidden).map(rect),
+          w: innerWidth, h: innerHeight,
+        };
+      });
+      const all = [boxes.caption, ...boxes.buttons];
+      for (const r of all) {
+        if (r.top < 0 || r.bottom > boxes.h || r.left < 0 || r.right > boxes.w) throw new StepError(`${step}: element outside the viewport ${JSON.stringify(r)}`);
+      }
+      const sorted = all.filter((r) => r.h > 0).sort((p, q) => p.top - q.top || p.left - q.left);
+      for (let i = 1; i < sorted.length; i++) {
+        const p = sorted[i - 1], q = sorted[i];
+        const overlaps = q.top < p.bottom - 1 && q.left < p.right - 1 && p.left < q.right - 1;
+        if (overlaps) throw new StepError(`${step}: choices/caption overlap ${JSON.stringify([p, q])}`);
+      }
+      if (touch && boxes.buttons.some((r) => r.h < 44)) throw new StepError(`${step}: a touch choice is under 44 px high ${JSON.stringify(boxes.buttons.map((r) => r.h))}`);
+      log(`${step}: layout ok (${boxes.buttons.length} choices, caption ${Math.round(boxes.caption.h)} px)`);
+    }
+
+    async function wrongThenAsk(step, clue, wrongLine, aliasLine, shotLabel) {
+      await press(step, CLUE_LABELS[clue]);
+      await expectCaption(`${step} wrong reply`, wrongLine);
+      if (shotLabel) {
+        await page.waitForTimeout(700); // caption fade-in done; her reply lasts 3.4 s
+        await expectCaption(`${step} wrong reply still on screen`, wrongLine, 500);
+        await shot(shotLabel);
+      }
+      await expectCaption(`${step} testimony again`, aliasLine);
+      await expectChoices(`${step} choices again`, await page.evaluate(() => document.getElementById('opt4').textContent.replace(/^\s*4\s+/, '').trim()));
+    }
+
+    await toFirstTestimony();
+
+    // Beat 1: two wrong choices (guide line), the joke once, then the cable.
     await expectCaption('beat 1 alibi', LINES.beat1);
     await page.waitForTimeout(1800); // curtain wipe finishes before the screenshot
+    await expectChoices('beat 1', 'Was it crowded?');
+    await expectLayout('beat 1');
     await shot('3-testimony');
-    const aside1 = await waitButton('beat 1 aside', 'Was it crowded?');
-    await page.locator(aside1 === 0 ? '#action' : '#aside').click();
+    if (await guide()) throw new StepError(`beat 1: no guide line expected before a wrong choice, got "${await guide()}"`);
+    await wrongThenAsk('beat 1 wrong 1', CLUE.paint, LINES.wrong1, LINES.beat1, '3b-wrong-answer');
+    if (await guide()) throw new StepError(`beat 1: no guide line expected after one wrong choice, got "${await guide()}"`);
+    await wrongThenAsk('beat 1 wrong 2', CLUE.tide, LINES.wrong1, LINES.beat1);
+    const hint = await guide();
+    if (hint !== 'Think back to the funicular station') throw new StepError(`beat 1: expected the guide line after two wrong choices, got "${hint}"`);
+    await expectLayout('beat 1 with guide line');
+    await page.waitForTimeout(700); // caption fade-in done
+    await shot('3c-guide-line');
+    await press('beat 1 joke', 'Was it crowded?');
     await expectCaption('beat 1 aside reply', LINES.crowd);
     const after = await buttons();
-    if (after.filter(Boolean).length !== 1 || after.indexOf('The cable snapped at three.') < 0) {
-      throw new StepError(`beat 1: after the aside only the contradiction should remain, buttons were ${JSON.stringify(after)}`);
+    if (after.slice(0, 3).join('|') !== CLUE_LABELS.join('|') || after[3] !== null) {
+      throw new StepError(`beat 1: after the joke the three clues should remain and the joke go, buttons were ${JSON.stringify(after)}`);
     }
-    await press('beat 1 contradiction', 'The cable snapped at three.');
+    await press('beat 1 cable', CLUE_LABELS[CLUE.cable]);
+    await expectCaption('beat 1 reply', LINES.replyCable);
     await expectCaption('beat 1 pivot', LINES.cable);
 
-    // Beat 2 and 3: contradiction only (the aside stays unused).
+    // Beat 2: one wrong choice (keyboard digit on desktop), then the tide (arrow keys and Enter on desktop).
     await expectCaption('beat 2 alibi', LINES.beat2, 30000);
-    await press('beat 2 contradiction', 'The pier was underwater.');
+    await expectChoices('beat 2', 'What were you reading?');
+    if (!touch) {
+      await page.keyboard.press('Digit3');
+      await expectCaption('beat 2 wrong reply (key 3)', LINES.wrong2);
+      await expectCaption('beat 2 testimony again', LINES.beat2);
+      await page.keyboard.press('ArrowRight');
+      await page.waitForTimeout(150); // the highlight is drawn on the next frame
+      const sel = await page.evaluate(() => ['action', 'aside', 'opt3', 'opt4'].findIndex((id) => document.getElementById(id).classList.contains('selected')));
+      if (sel !== 1) throw new StepError(`beat 2: ArrowRight should highlight the second choice, highlight is ${sel}`);
+      await page.keyboard.press('Enter');
+    } else {
+      await wrongThenAsk('beat 2 wrong', CLUE.cable, LINES.wrong2, LINES.beat2);
+      await press('beat 2 tide', CLUE_LABELS[CLUE.tide]);
+    }
+    await expectCaption('beat 2 reply', LINES.replyTide);
     await expectCaption('beat 2 pivot', LINES.tide);
 
+    // Beat 3: one wrong choice, then the paint.
     await expectCaption('beat 3 alibi', LINES.beat3, 30000);
-    await press('beat 3 contradiction', 'May I see your right glove?');
+    await expectChoices('beat 3', 'Did you see Lorenzo?');
+    if (!touch) {
+      // The highlight must stay clearly visible on the joke question too (it is dimmer and dashed when idle).
+      const look = () => page.evaluate(() => {
+        const b = document.getElementById('opt4'), c = getComputedStyle(b);
+        return { selected: b.classList.contains('selected'), color: c.color, border: c.borderBottomStyle };
+      });
+      const idle = await look();
+      for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+      await page.waitForTimeout(150);
+      const sel = await look();
+      const clue = await page.evaluate(() => getComputedStyle(document.getElementById('opt3')).color);
+      if (!sel.selected || sel.color !== 'rgb(255, 255, 255)' || sel.color === idle.color || sel.border !== 'solid') {
+        throw new StepError(`beat 3: the highlighted joke question must be white with a solid underline, idle ${JSON.stringify(idle)}, selected ${JSON.stringify(sel)} (clue colour ${clue})`);
+      }
+      await shot('3d-joke-highlighted');
+      for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowLeft');
+      log('joke highlight visible with arrow keys');
+    }
+    await wrongThenAsk('beat 3 wrong', CLUE.tide, LINES.wrong3, LINES.beat3);
+    await press('beat 3 paint', CLUE_LABELS[CLUE.paint]);
+    await expectCaption('beat 3 reply', LINES.replyPaint);
     await expectCaption('beat 3 pivot', LINES.paint);
 
-    // Confession.
+    // Confession: it must wait for "Continue" and never move on by itself.
     await expectCaption('confession: glove', LINES.glove, 30000);
+    await page.waitForTimeout(12000);
+    await expectCaption('confession: glove still on screen after 12 s', LINES.glove, 500);
     for (const [step, line] of [['confess', LINES.confess], ['contract', LINES.contract], ['missing', LINES.missing], ['latch', LINES.latch]]) {
       await press(`confession ${step}`, 'Continue');
       await expectCaption(`confession: ${step}`, line);
     }
+    await page.waitForTimeout(3000);
+    await expectCaption('confession: last line still on screen after 3 s', LINES.latch, 500);
     await press('confession end', 'Continue');
 
     await page.waitForSelector('#ending:not([hidden])', { timeout: 15000 }).catch(() => {
@@ -240,6 +358,18 @@ async function run(name, browser) {
     const hudHidden = await page.evaluate(() => document.getElementById('hud').hidden);
     if (hudHidden) throw new StepError('replay: HUD still hidden after Replay Act I');
     log('replay back at intro caption ok');
+
+    // Failure case: a player who only presses E from the first testimony must not reach the ending.
+    await toFirstTestimony();
+    await expectCaption('failure case: beat 1 alibi', LINES.beat1);
+    const spam = Date.now() + 30000;
+    while (Date.now() < spam) {
+      await page.keyboard.press('KeyE');
+      await page.waitForTimeout(150);
+    }
+    const stuck = await page.evaluate(() => ({ ending: !document.getElementById('ending').hidden, loc: document.getElementById('loc').textContent }));
+    if (stuck.ending || stuck.loc !== 'The descent') throw new StepError(`failure case: E-only play must stay in the first testimony, got ${JSON.stringify(stuck)}`);
+    log('E-only for 30 s: still in the first testimony, no ending');
 
     if (errors.length) throw new StepError(`page errors: ${errors.slice(0, 3).join(' | ')}`);
     log('PASS');
