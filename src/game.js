@@ -2,7 +2,7 @@
 
 import { AudioEngine } from "./audio.js";
 import { Walker } from "./player.js";
-import { CONFESSION, HOTSPOTS, TESTIMONY } from "./story.js";
+import { CLUES, CONFESSION, HOTSPOTS, TESTIMONY } from "./story.js";
 import { smoothstep } from "./world/primitives.js";
 import { renderFrame } from "./stage.js";
 
@@ -36,6 +36,8 @@ const captionEl = byId(`caption`);
 const actionBtn = byId(`action`);
 
 const asideBtn = byId(`aside`);
+
+const choiceBtns = [actionBtn, asideBtn, byId(`opt3`), byId(`opt4`)];
 
 const foundFacts = new Set();
 
@@ -76,7 +78,14 @@ let wipe = 0;
 // True once the aside has been taken in the current testimony beat.
 let asideUsed = false;
 
-// Keyboard-highlighted choice in testimony (0 = first button).
+// Where the current testimony stands: ask (choices open), wrong (her reply to a wrong clue is
+// on screen), right (the Journalist's reply is on screen), pivot (her reaction plays).
+let testPhase = `ask`;
+
+// Wrong clues chosen in the current testimony; two or more make the guide line name a place.
+let wrongCount = 0;
+
+// Keyboard-highlighted choice in testimony (0-2 = clues, 3 = the joke question).
 let choiceIndex = 0;
 
 // x the walker is heading to after a tap or click, or undefined.
@@ -165,6 +174,8 @@ function beginBeat() {
     (world.shot = -1),
     (choiceIndex = 0),
     (asideUsed = false),
+    (testPhase = `ask`),
+    (wrongCount = 0),
     (audio.phase = world.beat + 1),
     (mode = `testimony`),
     say(TESTIMONY[world.beat].line));
@@ -179,9 +190,9 @@ function advanceConfession() {
     : say(CONFESSION[confessionIndex]);
 }
 
-function isAsideChoice(e) {
-  return !asideUsed && e === world.beat % 2;
-}
+const JOKE = CLUES.length;
+
+const lastChoice = () => (asideUsed ? JOKE - 1 : JOKE);
 
 function activate(e = choiceIndex) {
   if (!(wipe || world.tear)) {
@@ -189,9 +200,10 @@ function activate(e = choiceIndex) {
     if (mode === `confess`) advanceConfession();
     else if (mode === `testimony`) {
       let t = TESTIMONY[world.beat];
-      isAsideChoice(e)
-        ? ((asideUsed = true), (choiceIndex = 0), say(t.evade))
-        : ((world.tear = 0.001), audio.fx(`tear`), say(t.pivot));
+      if (testPhase !== `ask` || e > lastChoice()) return;
+      if (e === JOKE) ((asideUsed = true), (choiceIndex = 0), say(t.evade));
+      else if (CLUES[e].fact === t.fact) ((testPhase = `right`), say(t.reply));
+      else ((testPhase = `wrong`), wrongCount++, say(t.wrong));
     } else
       world.shot === 0 && currentLine === `scene`
         ? say(HOTSPOTS[0].fact)
@@ -204,39 +216,48 @@ function activate(e = choiceIndex) {
 
 const MOVE_KEYS = [`KeyA`, `ArrowLeft`, `KeyD`, `ArrowRight`];
 
+const KEYS = [
+  ...MOVE_KEYS,
+  `ArrowUp`,
+  `ArrowDown`,
+  `Enter`,
+  `Space`,
+  `KeyE`,
+  `Digit1`,
+  `Digit2`,
+  `Digit3`,
+  `Digit4`,
+  `Escape`,
+];
+
 ((window.onkeydown = (e) => {
   let t = e.code;
-  [
-    ...MOVE_KEYS,
-    `Enter`,
-    `Space`,
-    `KeyE`,
-    `Digit1`,
-    `Digit2`,
-    `Escape`,
-  ].includes(t) &&
-    (((t === `Enter` || t === `Space`) &&
-      e.target instanceof HTMLButtonElement &&
-      e.target.matches(`:focus-visible`)) ||
-      (t === `Escape` && world.shot >= 0
-        ? leaveShot()
-        : (e.preventDefault(),
-          e.repeat ||
-            wipe ||
-            world.tear ||
-            (MOVE_KEYS.includes(t)
-              ? (mode === `testimony` &&
-                  !asideUsed &&
-                  (choiceIndex = +(MOVE_KEYS.indexOf(t) >= 2)),
-                mode === `resort` &&
-                  (world.shot >= 0 && leaveShot(),
-                  (walkTarget = void 0),
-                  heldKeys.add(t)))
-              : t.startsWith(`Digit`)
-                ? mode !== `testimony` ||
-                  (asideUsed && t !== `Digit1`) ||
-                  activate(t === `Digit1` ? 0 : 1)
-                : t !== `Escape` && activate()))));
+  if (!KEYS.includes(t)) return;
+  if (
+    (t === `Enter` || t === `Space`) &&
+    e.target instanceof HTMLButtonElement &&
+    e.target.matches(`:focus-visible`)
+  )
+    return;
+  if (t === `Escape` && world.shot >= 0) return leaveShot();
+  e.preventDefault();
+  if (e.repeat || wipe || world.tear) return;
+  if (t.startsWith(`Digit`)) {
+    let n = +t.slice(5) - 1;
+    return mode === `testimony` && activate(n);
+  }
+  let step = [`KeyD`, `ArrowRight`, `ArrowDown`].includes(t)
+    ? 1
+    : [`KeyA`, `ArrowLeft`, `ArrowUp`].includes(t)
+      ? -1
+      : 0;
+  if (step && mode === `testimony`)
+    choiceIndex = Math.max(0, Math.min(lastChoice(), choiceIndex + step));
+  else if (MOVE_KEYS.includes(t)) {
+    if (mode === `resort`) {
+      (world.shot >= 0 && leaveShot(), (walkTarget = void 0), heldKeys.add(t));
+    }
+  } else if (t !== `Escape` && !t.startsWith(`Arrow`)) activate();
 }),
   (window.onkeyup = (e) => heldKeys.delete(e.code)),
   (window.onblur = stopWalking),
@@ -262,6 +283,12 @@ const canvasEl = document.querySelector(`canvas`);
   }),
   (asideBtn.onclick = () => {
     (asideBtn.blur(), activate(1));
+  }),
+  (choiceBtns[2].onclick = () => {
+    (choiceBtns[2].blur(), activate(2));
+  }),
+  (choiceBtns[3].onclick = () => {
+    (choiceBtns[3].blur(), activate(3));
   }),
   (byId(`sound`).onclick = () => {
     (audio.toggle(),
@@ -301,6 +328,13 @@ function update(e) {
     return;
   }
   if (mode === `testimony`) {
+    if (lineTimer <= 0 && testPhase === `wrong`)
+      ((testPhase = `ask`), say(TESTIMONY[world.beat].line));
+    else if (lineTimer <= 0 && testPhase === `right`)
+      ((testPhase = `pivot`),
+        (world.tear = 0.001),
+        audio.fx(`tear`),
+        say(TESTIMONY[world.beat].pivot));
     world.tear > 0 &&
       (world.tear += e) > 3 &&
       lineTimer <= 0 &&
@@ -308,8 +342,7 @@ function update(e) {
     return;
   }
   if (mode === `confess`) {
-    ((world.hide = smoothstep((world.elapsed - 2.6) / 2)),
-      lineTimer < -0.72 && advanceConfession());
+    world.hide = smoothstep((world.elapsed - 2.6) / 2);
     return;
   }
   if (world.shot >= 0) {
@@ -335,8 +368,8 @@ function refreshUi() {
   let e = world.p.x,
     t = currentSpot(),
     n = world.beat,
+    labels = [``, ``, ``, ``],
     r = ``,
-    i = ``,
     a = ``,
     o = HOTSPOTS.filter((t) => t.start <= e).pop() ?? HOTSPOTS[0],
     s =
@@ -365,9 +398,11 @@ function refreshUi() {
   )
     r = `Continue`;
   else if (n >= 0) {
-    let e = TESTIMONY[n];
-    ((r = isAsideChoice(0) ? e.aside : e.reply),
-      asideUsed || (i = isAsideChoice(1) ? e.aside : e.reply));
+    labels = [...CLUES.map((c) => c.label), asideUsed ? `` : TESTIMONY[n].aside];
+    if (wrongCount >= 2) {
+      let h = HOTSPOTS.find((s) => s.fact === TESTIMONY[n].fact).hint;
+      a = `Think back to ` + h.replace(/^The /, `the `);
+    }
   } else if (world.shot >= 0)
     r =
       currentLine === `scene` ? `Look at the railing` : `Return to the terrace`;
@@ -392,11 +427,20 @@ function refreshUi() {
     }
   }
   setText(byId(`guide`), a);
-  for (let [e, t] of [actionBtn, asideBtn].entries()) {
-    let n = e ? i : r;
-    ((t.hidden = !n || !!wipe || !!world.tear),
-      t.classList.toggle(`selected`, !!i && choiceIndex === e && !isTouch),
-      setText(t, !isTouch && n ? (i ? e + 1 + `   ` : `E   `) + n : n));
+  mode === `testimony` || (labels[0] = r);
+  for (let [e, t] of choiceBtns.entries()) {
+    let n = labels[e],
+      busy = mode === `testimony` && testPhase !== `ask`;
+    ((t.hidden = !n || !!wipe || (mode === `testimony` && !!world.tear)),
+      t.classList.toggle(`selected`, mode === `testimony` && choiceIndex === e && !isTouch),
+      t.classList.toggle(`wait`, busy),
+      t.classList.toggle(`joke`, mode === `testimony` && e === JOKE),
+      setText(
+        t,
+        !isTouch && n
+          ? (mode === `testimony` ? e + 1 + `   ` : `E   `) + n
+          : n,
+      ));
   }
 }
 
