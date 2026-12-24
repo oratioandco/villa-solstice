@@ -291,6 +291,7 @@ async function run(name, browser) {
       await expectCaption('beat 2 wrong reply (key 3)', LINES.wrong2);
       await expectCaption('beat 2 testimony again', LINES.beat2);
       await page.keyboard.press('ArrowRight');
+      await page.waitForTimeout(150); // the highlight is drawn on the next frame
       const sel = await page.evaluate(() => ['action', 'aside', 'opt3', 'opt4'].findIndex((id) => document.getElementById(id).classList.contains('selected')));
       if (sel !== 1) throw new StepError(`beat 2: ArrowRight should highlight the second choice, highlight is ${sel}`);
       await page.keyboard.press('Enter');
@@ -304,6 +305,24 @@ async function run(name, browser) {
     // Beat 3: one wrong choice, then the paint.
     await expectCaption('beat 3 alibi', LINES.beat3, 30000);
     await expectChoices('beat 3', 'Did you see Lorenzo?');
+    if (!touch) {
+      // The highlight must stay clearly visible on the joke question too (it is dimmer and dashed when idle).
+      const look = () => page.evaluate(() => {
+        const b = document.getElementById('opt4'), c = getComputedStyle(b);
+        return { selected: b.classList.contains('selected'), color: c.color, border: c.borderBottomStyle };
+      });
+      const idle = await look();
+      for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+      await page.waitForTimeout(150);
+      const sel = await look();
+      const clue = await page.evaluate(() => getComputedStyle(document.getElementById('opt3')).color);
+      if (!sel.selected || sel.color !== 'rgb(255, 255, 255)' || sel.color === idle.color || sel.border !== 'solid') {
+        throw new StepError(`beat 3: the highlighted joke question must be white with a solid underline, idle ${JSON.stringify(idle)}, selected ${JSON.stringify(sel)} (clue colour ${clue})`);
+      }
+      await shot('3d-joke-highlighted');
+      for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowLeft');
+      log('joke highlight visible with arrow keys');
+    }
     await wrongThenAsk('beat 3 wrong', CLUE.tide, LINES.wrong3, LINES.beat3);
     await press('beat 3 paint', CLUE_LABELS[CLUE.paint]);
     await expectCaption('beat 3 reply', LINES.replyPaint);
