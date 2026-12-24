@@ -244,9 +244,14 @@ async function run(name, browser) {
       log(`${step}: layout ok (${boxes.buttons.length} choices, caption ${Math.round(boxes.caption.h)} px)`);
     }
 
-    async function wrongThenAsk(step, clue, wrongLine, aliasLine) {
+    async function wrongThenAsk(step, clue, wrongLine, aliasLine, shotLabel) {
       await press(step, CLUE_LABELS[clue]);
       await expectCaption(`${step} wrong reply`, wrongLine);
+      if (shotLabel) {
+        await page.waitForTimeout(700); // caption fade-in done; her reply lasts 3.4 s
+        await expectCaption(`${step} wrong reply still on screen`, wrongLine, 500);
+        await shot(shotLabel);
+      }
       await expectCaption(`${step} testimony again`, aliasLine);
       await expectChoices(`${step} choices again`, await page.evaluate(() => document.getElementById('opt4').textContent.replace(/^\s*4\s+/, '').trim()));
     }
@@ -260,13 +265,13 @@ async function run(name, browser) {
     await expectLayout('beat 1');
     await shot('3-testimony');
     if (await guide()) throw new StepError(`beat 1: no guide line expected before a wrong choice, got "${await guide()}"`);
-    await wrongThenAsk('beat 1 wrong 1', CLUE.paint, LINES.wrong1, LINES.beat1);
+    await wrongThenAsk('beat 1 wrong 1', CLUE.paint, LINES.wrong1, LINES.beat1, '3b-wrong-answer');
     if (await guide()) throw new StepError(`beat 1: no guide line expected after one wrong choice, got "${await guide()}"`);
-    await shot('3b-wrong-answer');
     await wrongThenAsk('beat 1 wrong 2', CLUE.tide, LINES.wrong1, LINES.beat1);
     const hint = await guide();
     if (hint !== 'Think back to the funicular station') throw new StepError(`beat 1: expected the guide line after two wrong choices, got "${hint}"`);
     await expectLayout('beat 1 with guide line');
+    await page.waitForTimeout(700); // caption fade-in done
     await shot('3c-guide-line');
     await press('beat 1 joke', 'Was it crowded?');
     await expectCaption('beat 1 aside reply', LINES.crowd);
