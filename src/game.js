@@ -85,6 +85,11 @@ let testPhase = `ask`;
 // Wrong clues chosen in the current testimony; two or more make the guide line name a place.
 let wrongCount = 0;
 
+// This run's questioning, shown on the ending screen: wrong clues and side questions asked.
+let wrongTotal = 0;
+
+let asidesAsked = 0;
+
 // Keyboard-highlighted choice in testimony (0-2 = clues, 3 = the joke question).
 let choiceIndex = 0;
 
@@ -139,6 +144,7 @@ function startStory() {
       (mode = `resort`),
       (idleTime = wipe = 0),
       (hasMoved = sceneSeen = false),
+      (wrongTotal = asidesAsked = 0),
       (locationLabel = ``),
       closeNotes(),
       foundFacts.clear(),
@@ -240,6 +246,15 @@ function beginBeat() {
 function advanceConfession() {
   ++confessionIndex === CONFESSION.length
     ? ((mode = `end`),
+      setText(
+        byId(`tally`).children[0],
+        `Three stories broken  ·  ` +
+          (wrongTotal ? wrongTotal + ` wrong ` + (wrongTotal === 1 ? `clue` : `clues`) : `no wrong clue`),
+      ),
+      setText(
+        byId(`tally`).children[1],
+        `Side questions asked  ·  ` + asidesAsked + ` of ` + TESTIMONY.length,
+      ),
       (byId(`hud`).hidden = true),
       (byId(`ending`).hidden = false),
       audio.interrupt())
@@ -257,9 +272,10 @@ function activate(e = choiceIndex) {
     else if (mode === `testimony`) {
       let t = TESTIMONY[world.beat];
       if (testPhase !== `ask` || e > lastChoice()) return;
-      if (e === JOKE) ((asideUsed = true), (choiceIndex = 0), say(t.evade));
+      if (e === JOKE)
+        ((asideUsed = true), asidesAsked++, (choiceIndex = 0), say(t.evade));
       else if (CLUES[e].fact === t.fact) ((testPhase = `right`), say(t.reply));
-      else ((testPhase = `wrong`), wrongCount++, say(t.wrong));
+      else ((testPhase = `wrong`), wrongCount++, wrongTotal++, say(t.wrong));
     } else
       world.shot === 0 && currentLine === `scene`
         ? say(HOTSPOTS[0].fact)
