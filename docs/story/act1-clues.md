@@ -71,6 +71,9 @@ No story line changed. The idle hint still waits 2.3 s.
 
 Left out on purpose: a list of open story questions on the ending screen. The invited playthrough should record what the player wants to explore next in their own words.
 
+### F5. One press too many threw the player out of the ending: settled (villa-solstice#12)
+On the ending screen E, Space, Enter and the number keys do nothing; replay starts only from the "Replay Act I" button, which ignores input for the first second after the ending appears and has a visible focus ring. Measured on `ecc1f4a`: the 6th Space press restarted the act and cleared the tally.
+
 ## Further observations for the triage (not in scope of #3)
 
 - The scene caption names a "shattered monocle", an overturned espresso and a pool of aperitif. The aperitif and the espresso table come back in the confession (`val_missing`, `val_latch`); the monocle never does. A clue that never pays off reads as noise on a second playthrough.
