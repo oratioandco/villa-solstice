@@ -57,6 +57,15 @@ The confession now waits for "Continue" on every line; it no longer moves on by 
 ### F2. Timeline continuity: settled
 The intro now reads "By four, Lorenzo Bellini had vanished from his locked conservatory. Dinner was still scheduled for six." That fits Valentina finding the room already empty at a quarter to four. "Locked conservatory" still has no line explaining how she climbed in from the balcony; that stays open for Act II.
 
+### F3. The player could not tell which clues they held: settled (villa-solstice#7)
+While walking the grounds the top right shows "Notebook 1/3" (key N, or tap). The panel lists each found clue with its label and the Journalist's full line. A missing clue shows only where to look ("Look around the lower cove."), which is the same wording as the idle hint and gives nothing away. The control is hidden during the testimony and the confession, where the clues are the choices.
+
+After each clue the guide line reads "Noted · 1 of 3 clues in your notebook". When Valentina brushes the player off it reads "2 clues still to find · 1 of 3 in your notebook".
+
+The first clue is the second step of the balcony close-up. Leaving after the first line (arrow key or Escape) used to leave the spot looking examined, with no clue. Now the terrace button reads "Look at the railing" and gives the clue in one step.
+
+No story line changed. The idle hint still waits 2.3 s.
+
 ## Further observations for the triage (not in scope of #3)
 
 - The scene caption names a "shattered monocle", an overturned espresso and a pool of aperitif. The aperitif and the espresso table come back in the confession (`val_missing`, `val_latch`); the monocle never does. A clue that never pays off reads as noise on a second playthrough.

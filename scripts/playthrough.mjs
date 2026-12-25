@@ -25,6 +25,7 @@ const LINES = {
   wetPaint: [JOURNALIST, 'The painter finished at half past two. The terracotta on the rail is still wet.'],
   highTide: [JOURNALIST, 'Since a quarter past three, the only thing above water on the lower pier has been the bell.'],
   funicular: [JOURNALIST, 'Three o’clock. A snapped cable. The car hasn’t moved since.'],
+  brush: [VALENTINA, 'You’re writing about Lorenzo? Take a turn about the grounds first, darling. I’ll be here.'],
   beat1: [VALENTINA, 'At half past three I took the funicular down. The guests upstairs had begun to sing.'],
   crowd: [VALENTINA, 'Just me, my hat and a very small dog. The dog got off first.'],
   cable: [VALENTINA, 'Well, yes. It was hanging there. Quite useless.'],
@@ -178,15 +179,101 @@ async function run(name, browser) {
     if ((await label()) !== 'Mute sound') throw new StepError(`mute: expected "Mute sound" after second click, got "${await label()}"`);
     log('mute toggle ok');
 
-    async function toFirstTestimony() {
+    // Notebook: the count is always on screen while walking; the panel lists what is found and where to look.
+    const notes = () => page.evaluate(() => {
+      const b = document.getElementById('notes'), p = document.getElementById('notebook');
+      return { hidden: b.hidden, label: b.textContent.replace(/^\s*N\s+/, '').trim(), open: !p.hidden, text: p.hidden ? '' : p.textContent };
+    });
+    const guideText = async () => (await page.evaluate(() => document.getElementById('guide').textContent)).replace(/\s+/g, ' ').trim();
+    async function expectNotes(step, label) {
+      const deadline = Date.now() + 5000;
+      let n;
+      while (Date.now() < deadline) {
+        n = await notes();
+        if (!n.hidden && n.label === label) return;
+        await page.waitForTimeout(80);
+      }
+      throw new StepError(`${step}: expected the notebook control to read "${label}", got ${JSON.stringify(n)}`);
+    }
+    async function expectGuide(step, text) {
+      const deadline = Date.now() + 5000;
+      let g;
+      while (Date.now() < deadline) {
+        g = await guideText();
+        if (g === text) return;
+        await page.waitForTimeout(80);
+      }
+      throw new StepError(`${step}: expected the guide line "${text}", got "${g}"`);
+    }
+    const toggleNotes = () => (touch ? page.locator('#notes').tap() : page.keyboard.press('KeyN'));
+
+    // What a first-time player does before the testimony: walks off the balcony close-up too early,
+    // meets Valentina with clues missing, and opens the notebook to see what is left.
+    async function firstTimerDetour() {
+      await expectNotes('start', 'Notebook 0/3');
       await walkTo('hotspot 1 (terrace)', 'Examine the balcony', 1);
       await press('hotspot 1', 'Examine the balcony');
       await expectCaption('hotspot 1 scene', LINES.scene);
       await page.waitForTimeout(2500); // let the close-up camera settle for the screenshot
       await shot('2-hotspot');
-      await press('hotspot 1', 'Look at the railing');
-      await expectCaption('hotspot 1 wet paint', LINES.wetPaint);
+      // Leave before the railing (Escape; an arrow key does the same). No clue yet.
+      await page.keyboard.press('Escape');
+      const b = await waitButton('hotspot 1 left early', 'Look at the railing');
+      if ((await caption()).shown) throw new StepError('hotspot 1 left early: the close-up caption should be gone after Escape');
+      await expectNotes('hotspot 1 left early', 'Notebook 0/3');
+      await page.waitForTimeout(600);
+      await shot('2b-railing-pending');
+      // One step back to the clue: no second pass through the scene line.
+      await page.locator(SLOTS[b]).click();
+      await expectCaption('hotspot 1 wet paint in one step', LINES.wetPaint, 3000);
+      await expectGuide('hotspot 1 noted', 'Noted · 1 of 3 clues in your notebook');
+      await expectNotes('hotspot 1 noted', 'Notebook 1/3');
       await press('hotspot 1', 'Return to the terrace');
+      log('balcony left early: "Look at the railing" gives the clue in one step');
+
+      // Valentina with two clues missing: she brushes the player off and the guide line says how many are left.
+      await walkTo('valentina early', 'Meet Contessa Valentina', 1);
+      await press('valentina early', 'Meet Contessa Valentina');
+      await expectCaption('valentina early', LINES.brush);
+      await expectGuide('valentina early', '2 clues still to find · 1 of 3 in your notebook');
+      await toggleNotes();
+      const n = await notes();
+      const want = [CLUE_LABELS[CLUE.paint], LINES.wetPaint[1], 'Look around the lower cove.', 'Look around the funicular station.', 'Valentina will talk once you hold all three.'];
+      const spoil = [CLUE_LABELS[CLUE.tide], CLUE_LABELS[CLUE.cable], LINES.highTide[1], LINES.funicular[1], 'Look around the conservatory balcony.'];
+      if (!n.open || want.some((t) => !n.text.includes(t)) || spoil.some((t) => n.text.includes(t))) {
+        throw new StepError(`notebook: expected the found clue with its line and only places for the rest, got ${JSON.stringify(n)}`);
+      }
+      const boxes = await page.evaluate(() => {
+        const rect = (el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
+        return {
+          panel: rect(document.getElementById('notebook')),
+          below: [document.getElementById('caption'), ...['action', 'aside', 'opt3', 'opt4'].map((id) => document.getElementById(id)).filter((x) => !x.hidden)].map(rect),
+          button: rect(document.getElementById('notes')), w: innerWidth, h: innerHeight,
+        };
+      });
+      const p = boxes.panel;
+      if (p.top < 0 || p.left < 0 || p.right > boxes.w || p.bottom > boxes.h) throw new StepError(`notebook: panel outside the viewport ${JSON.stringify(p)}`);
+      if (boxes.below.some((r) => r.top < p.bottom)) throw new StepError(`notebook: panel covers the caption or a choice ${JSON.stringify(boxes)}`);
+      if (boxes.button.left < 0 || boxes.button.right > boxes.w || (touch && boxes.button.bottom - boxes.button.top < 44)) throw new StepError(`notebook: control too small or off screen ${JSON.stringify(boxes.button)}`);
+      await page.waitForTimeout(700);
+      await shot('2c-notebook');
+      if (touch) await page.locator('#notebook').tap(); else await page.keyboard.press('KeyN');
+      if ((await notes()).open) throw new StepError('notebook: still open after closing it');
+      await expectCaption('valentina early: caption kept while the notebook was open', LINES.brush, 500);
+      await press('valentina early', 'Return to the terrace');
+      log('notebook: count, found clue, places for the missing ones, layout ok');
+    }
+
+    async function toFirstTestimony({ terraceDone = false } = {}) {
+      if (!terraceDone) {
+        await expectNotes('start', 'Notebook 0/3');
+        await walkTo('hotspot 1 (terrace)', 'Examine the balcony', 1);
+        await press('hotspot 1', 'Examine the balcony');
+        await expectCaption('hotspot 1 scene', LINES.scene);
+        await press('hotspot 1', 'Look at the railing');
+        await expectCaption('hotspot 1 wet paint', LINES.wetPaint);
+        await press('hotspot 1', 'Return to the terrace');
+      }
 
       await walkTo('hotspot 2 (pool deck)', 'Look over the sea wall', 1);
       await press('hotspot 2', 'Look over the sea wall');
@@ -196,7 +283,9 @@ async function run(name, browser) {
       await walkTo('hotspot 3 (funicular)', 'Read the station notice', 1);
       await press('hotspot 3', 'Read the station notice');
       await expectCaption('hotspot 3 funicular', LINES.funicular);
+      await expectGuide('hotspot 3 noted', 'Noted · 3 of 3 clues in your notebook');
       await press('hotspot 3', 'Return to the terrace');
+      await expectNotes('all found', 'Notebook 3/3');
 
       // Valentina, all three facts known: the button must offer questioning, not just a greeting.
       await walkTo('valentina', 'Question Valentina', -1);
@@ -256,12 +345,14 @@ async function run(name, browser) {
       await expectChoices(`${step} choices again`, await page.evaluate(() => document.getElementById('opt4').textContent.replace(/^\s*4\s+/, '').trim()));
     }
 
-    await toFirstTestimony();
+    await firstTimerDetour();
+    await toFirstTestimony({ terraceDone: true });
 
     // Beat 1: two wrong choices (guide line), the joke once, then the cable.
     await expectCaption('beat 1 alibi', LINES.beat1);
     await page.waitForTimeout(1800); // curtain wipe finishes before the screenshot
     await expectChoices('beat 1', 'Was it crowded?');
+    if (!(await notes()).hidden) throw new StepError('beat 1: the notebook control belongs to the walk, not the testimony');
     await expectLayout('beat 1');
     await shot('3-testimony');
     if (await guide()) throw new StepError(`beat 1: no guide line expected before a wrong choice, got "${await guide()}"`);
