@@ -66,6 +66,11 @@ The first clue is the second step of the balcony close-up. Leaving after the fir
 
 No story line changed. The idle hint still waits 2.3 s.
 
+### F4. The ending gave no reason for a second run: partly settled (villa-solstice#8)
+"Act I Complete" now shows two lines for the run just played: "Three stories broken · 2 wrong clues" (or "no wrong clue") and "Side questions asked · 1 of 3". Both start at zero on "Replay Act I". Nothing is stored between visits and nothing can be lost.
+
+Left out on purpose: a list of open story questions on the ending screen. The invited playthrough should record what the player wants to explore next in their own words.
+
 ## Further observations for the triage (not in scope of #3)
 
 - The scene caption names a "shattered monocle", an overturned espresso and a pool of aperitif. The aperitif and the espresso table come back in the confession (`val_missing`, `val_latch`); the monocle never does. A clue that never pays off reads as noise on a second playthrough.

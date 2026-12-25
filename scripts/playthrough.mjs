@@ -439,6 +439,20 @@ async function run(name, browser) {
       h2: document.querySelector('#ending h2').textContent,
     }));
     if (ending.sub !== 'Act I Complete') throw new StepError(`ending: expected "Act I Complete", got "${ending.sub}"`);
+    // This run: four wrong clues (two in the first testimony, one each in the others) and one side question.
+    const tally = () => page.evaluate(() => [...document.getElementById('tally').children].map((x) => x.textContent.replace(/\s+/g, ' ').trim()));
+    const firstTally = await tally();
+    if (firstTally[0] !== 'Three stories broken · 4 wrong clues' || firstTally[1] !== 'Side questions asked · 1 of 3') {
+      throw new StepError(`ending: expected the tally for 4 wrong clues and 1 side question, got ${JSON.stringify(firstTally)}`);
+    }
+    const endBoxes = await page.evaluate(() => ['#ending .sub', '#ending h2', '#tally', '#replay'].map((q) => { const r = document.querySelector(q).getBoundingClientRect(); return { q, top: r.top, bottom: r.bottom, left: r.left, right: r.right }; }).concat({ q: 'viewport', top: 0, bottom: innerHeight, left: 0, right: innerWidth }));
+    const vp = endBoxes.pop();
+    for (let i = 0; i < endBoxes.length; i++) {
+      const r = endBoxes[i];
+      if (r.top < 0 || r.bottom > vp.bottom || r.left < 0 || r.right > vp.right) throw new StepError(`ending: ${r.q} outside the viewport ${JSON.stringify(r)}`);
+      if (i && r.top < endBoxes[i - 1].bottom - 1) throw new StepError(`ending: ${r.q} overlaps ${endBoxes[i - 1].q} ${JSON.stringify([endBoxes[i - 1], r])}`);
+    }
+    log(`ending tally ok (${firstTally.join(' / ')})`);
     await page.waitForTimeout(800);
     await shot('4-ending');
     log(`ending ok ("${ending.sub}" / "${ending.h2.replace(/\s+/g, ' ')}")`);
@@ -461,6 +475,28 @@ async function run(name, browser) {
     const stuck = await page.evaluate(() => ({ ending: !document.getElementById('ending').hidden, loc: document.getElementById('loc').textContent }));
     if (stuck.ending || stuck.loc !== 'The descent') throw new StepError(`failure case: E-only play must stay in the first testimony, got ${JSON.stringify(stuck)}`);
     log('E-only for 30 s: still in the first testimony, no ending');
+
+    // Finish this second run with the right clues and no side question: the tally counts this run only.
+    await press('second run cable', CLUE_LABELS[CLUE.cable]);
+    await expectCaption('second run beat 1 reply', LINES.replyCable, 30000);
+    await expectCaption('second run beat 2 alibi', LINES.beat2, 30000);
+    await press('second run tide', CLUE_LABELS[CLUE.tide]);
+    await expectCaption('second run beat 3 alibi', LINES.beat3, 30000);
+    await press('second run paint', CLUE_LABELS[CLUE.paint]);
+    await expectCaption('second run glove', LINES.glove, 30000);
+    for (let i = 0; i < 5; i++) {
+      await press('second run confession', 'Continue');
+      await page.waitForTimeout(300);
+    }
+    await page.waitForSelector('#ending:not([hidden])', { timeout: 15000 }).catch(() => {
+      throw new StepError('second run: the ending did not appear');
+    });
+    const secondTally = await tally();
+    const wrongs = /^Three stories broken · (\d+) wrong clues?$/.exec(secondTally[0]);
+    if (!wrongs || +wrongs[1] < 1 || secondTally[1] !== 'Side questions asked · 0 of 3') {
+      throw new StepError(`second run: expected a fresh tally (E-only wrong clues, 0 of 3 side questions), got ${JSON.stringify(secondTally)}`);
+    }
+    log(`second run tally starts fresh (${secondTally.join(' / ')})`);
 
     if (errors.length) throw new StepError(`page errors: ${errors.slice(0, 3).join(' | ')}`);
     log('PASS');
