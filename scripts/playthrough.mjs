@@ -484,19 +484,48 @@ async function run(name, browser) {
     await expectCaption('second run beat 3 alibi', LINES.beat3, 30000);
     await press('second run paint', CLUE_LABELS[CLUE.paint]);
     await expectCaption('second run glove', LINES.glove, 30000);
-    for (let i = 0; i < 5; i++) {
-      await press('second run confession', 'Continue');
+    // Failure case: a player who presses once too often on the confession must stay on the ending.
+    // Desktop: Space every 0.3 s, 10 presses in all (5 advance the confession, 5 land on the ending).
+    // Touch: tap the picture where the replay button will appear, then tap that point again within 0.3 s.
+    const replayPoint = endBoxes.find((b) => b.q === '#replay');
+    const px = (replayPoint.left + replayPoint.right) / 2, py = (replayPoint.top + replayPoint.bottom) / 2;
+    for (let i = 0; i < (touch ? 6 : 10); i++) {
+      if (touch) await page.touchscreen.tap(px, py); else await page.keyboard.press('Space');
       await page.waitForTimeout(300);
     }
     await page.waitForSelector('#ending:not([hidden])', { timeout: 15000 }).catch(() => {
       throw new StepError('second run: the ending did not appear');
     });
+    if (!touch) for (const k of ['KeyE', 'Enter', 'Digit1', 'Space']) { await page.keyboard.press(k); await page.waitForTimeout(100); }
     const secondTally = await tally();
     const wrongs = /^Three stories broken · (\d+) wrong clues?$/.exec(secondTally[0]);
     if (!wrongs || +wrongs[1] < 1 || secondTally[1] !== 'Side questions asked · 0 of 3') {
       throw new StepError(`second run: expected a fresh tally (E-only wrong clues, 0 of 3 side questions), got ${JSON.stringify(secondTally)}`);
     }
     log(`second run tally starts fresh (${secondTally.join(' / ')})`);
+
+    // The ending stayed on screen through the extra presses; the replay button needs a deliberate press.
+    const staysOn = await page.evaluate(() => ({ ending: !document.getElementById('ending').hidden, focus: document.activeElement && document.activeElement.id }));
+    if (!staysOn.ending || staysOn.focus === 'replay') throw new StepError(`ending must stay on screen and not focus the button by itself, got ${JSON.stringify(staysOn)}`);
+    log('ending stayed on screen after extra presses, button not focused');
+    await page.waitForTimeout(1100);
+    if (touch) {
+      await page.touchscreen.tap(px, py);
+    } else {
+      let focused = false;
+      for (let i = 0; i < 4 && !focused; i++) {
+        await page.keyboard.press('Tab');
+        focused = await page.evaluate(() => document.activeElement && document.activeElement.id === 'replay');
+      }
+      if (!focused) throw new StepError('replay: Tab did not reach the replay button');
+      const outline = await page.evaluate(() => getComputedStyle(document.getElementById('replay')).outlineStyle);
+      if (outline === 'none') throw new StepError('replay: no visible focus ring on the replay button');
+      await page.keyboard.press('Enter');
+    }
+    await expectCaption('second replay intro', LINES.intro);
+    const clean = await page.evaluate(() => ({ ending: !document.getElementById('ending').hidden }));
+    if (clean.ending) throw new StepError('replay: ending still visible after replay');
+    log('replay by Tab+Enter / tap after the 1 s lock ok');
 
     if (errors.length) throw new StepError(`page errors: ${errors.slice(0, 3).join(' | ')}`);
     log('PASS');

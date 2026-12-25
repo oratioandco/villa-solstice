@@ -59,6 +59,7 @@ const world = newWorldState();
 
 // Game state. mode: title | resort | testimony | confess | end.
 let mode = `title`;
+let replayReadyAt = 0;
 
 // Seconds left on the current caption line (negative once it has finished).
 let lineTimer = 0;
@@ -257,6 +258,7 @@ function advanceConfession() {
       ),
       (byId(`hud`).hidden = true),
       (byId(`ending`).hidden = false),
+      (replayReadyAt = performance.now() + 1000),
       audio.interrupt())
     : say(CONFESSION[confessionIndex]);
 }
@@ -267,7 +269,8 @@ const lastChoice = () => (asideUsed ? JOKE - 1 : JOKE);
 
 function activate(e = choiceIndex) {
   if (!(wipe || world.tear)) {
-    if (mode === `title` || mode === `end`) return startStory();
+    if (mode === `title`) return startStory();
+    if (mode === `end`) return;
     if (mode === `confess`) advanceConfession();
     else if (mode === `testimony`) {
       let t = TESTIMONY[world.beat];
@@ -356,7 +359,9 @@ const canvasEl = document.querySelector(`canvas`);
       ? (stops.find((e) => e - world.p.x > 42) ?? 3150)
       : ([...stops].reverse().find((e) => world.p.x - e > 42) ?? 146);
 }),
-  (byId(`replay`).onclick = byId(`start`).onclick = startStory),
+  (byId(`start`).onclick = startStory),
+  // Replay only from the button, and not in the first second after the ending appears.
+  (byId(`replay`).onclick = () => performance.now() >= replayReadyAt && startStory()),
   (notesBtn.onclick = () => {
     (notesBtn.blur(), toggleNotes());
   }),
