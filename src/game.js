@@ -2,7 +2,7 @@
 
 import { AudioEngine } from "./audio.js";
 import { Walker } from "./player.js";
-import { CLUES, CONFESSION, HOTSPOTS, TESTIMONY } from "./story.js";
+import { CLUES, CONFESSION, DIALOGUE, HOTSPOTS, TESTIMONY } from "./story.js";
 import { smoothstep } from "./world/primitives.js";
 import { renderFrame } from "./stage.js";
 
@@ -93,6 +93,16 @@ let walkTarget;
 
 let hasMoved = false;
 
+// True once the terrace close-up has shown its first line; the clue there is the second step.
+let sceneSeen = false;
+
+// True while the notebook panel is open.
+let notesOpen = false;
+
+const notesBtn = byId(`notes`);
+
+const notebookEl = byId(`notebook`);
+
 let locationLabel = ``;
 
 const VALENTINA_X = 1285;
@@ -106,6 +116,7 @@ function setText(e, t) {
 function say(e) {
   ((currentLine = e),
     (world.detail = e === `scene`),
+    e === `scene` && (sceneSeen = true),
     HOTSPOTS.some((t) => t.fact === e) && foundFacts.add(e));
   let t = audio.say(e);
   ((lineTimer = t.duration),
@@ -127,8 +138,9 @@ function startStory() {
       Object.assign(world, newWorldState()),
       (mode = `resort`),
       (idleTime = wipe = 0),
-      (hasMoved = false),
+      (hasMoved = sceneSeen = false),
       (locationLabel = ``),
+      closeNotes(),
       foundFacts.clear(),
       stopWalking(),
       (byId(`title`).hidden = byId(`ending`).hidden = true),
@@ -136,6 +148,50 @@ function startStory() {
       say(`intro`),
       refreshUi());
   }
+}
+
+// The first clue is the second step of the terrace close-up. A player who walked off after the
+// first line has seen the scene but holds no clue: the spot then offers the railing directly.
+const railingPending = () => sceneSeen && !foundFacts.has(HOTSPOTS[0].fact);
+
+const clueWord = (n) => n + (n === 1 ? ` clue` : ` clues`);
+
+// Notebook: every found clue with its full line; for a missing one only the place to look.
+function renderNotes() {
+  let found = foundFacts.size,
+    total = HOTSPOTS.length,
+    label = `Notebook ` + found + `/` + total;
+  (setText(notesBtn, isTouch ? label : `N   ` + label),
+    (notesBtn.ariaLabel = `Notebook, ` + found + ` of ` + clueWord(total) + ` found`),
+    notesBtn.setAttribute(`aria-expanded`, String(notesOpen)));
+  if (!notesOpen) return;
+  let html = `<h3>Notebook</h3>`;
+  for (let h of HOTSPOTS)
+    html += foundFacts.has(h.fact)
+      ? `<p><b>` +
+        CLUES.find((c) => c.fact === h.fact).label +
+        `</b>` +
+        DIALOGUE.find((d) => d.lineId === h.fact).text +
+        `</p>`
+      : `<p class="open"><b>Not found yet</b>Look around ` +
+        h.hint.replace(/^The /, `the `) +
+        `.</p>`;
+  html +=
+    found === total
+      ? `<p class="next">All three found. Valentina is at the espresso bar.</p>`
+      : `<p class="next">Valentina will talk once you hold all three.</p>`;
+  notebookEl.dataset.key !== html &&
+    ((notebookEl.dataset.key = html), (notebookEl.innerHTML = html));
+}
+
+function closeNotes() {
+  ((notesOpen = false), (notebookEl.hidden = true), renderNotes());
+}
+
+function toggleNotes() {
+  if (notesOpen) return closeNotes();
+  if (mode !== `resort` || wipe) return;
+  (stopWalking(), (notesOpen = true), (notebookEl.hidden = false), renderNotes());
 }
 
 function stopWalking() {
@@ -164,7 +220,7 @@ function enterSpot(e) {
         (world.elapsed = 0),
         e === 3
           ? say(`val_brush`)
-          : (say(e === 0 ? `scene` : HOTSPOTS[e].fact),
+          : (say(e === 0 && !railingPending() ? `scene` : HOTSPOTS[e].fact),
             e === 1 && audio.ctx && audio.tone(794, 2.4, 0.083))));
 }
 
@@ -228,6 +284,7 @@ const KEYS = [
   `Digit3`,
   `Digit4`,
   `Escape`,
+  `KeyN`,
 ];
 
 ((window.onkeydown = (e) => {
@@ -239,6 +296,11 @@ const KEYS = [
     e.target.matches(`:focus-visible`)
   )
     return;
+  if (t === `KeyN`) return void (e.repeat || toggleNotes());
+  if (notesOpen) {
+    closeNotes();
+    if (!MOVE_KEYS.includes(t)) return e.preventDefault();
+  }
   if (t === `Escape` && world.shot >= 0) return leaveShot();
   e.preventDefault();
   if (e.repeat || wipe || world.tear) return;
@@ -266,6 +328,7 @@ const KEYS = [
 const canvasEl = document.querySelector(`canvas`);
 
 ((canvasEl.onclick = (e) => {
+  if (notesOpen) return closeNotes();
   if (wipe || world.tear) return;
   if (mode === `confess` || world.shot >= 0) return activate();
   if (mode !== `resort`) return;
@@ -278,8 +341,12 @@ const canvasEl = document.querySelector(`canvas`);
       : ([...stops].reverse().find((e) => world.p.x - e > 42) ?? 146);
 }),
   (byId(`replay`).onclick = byId(`start`).onclick = startStory),
+  (notesBtn.onclick = () => {
+    (notesBtn.blur(), toggleNotes());
+  }),
+  (notebookEl.onclick = closeNotes),
   (actionBtn.onclick = () => {
-    (actionBtn.blur(), activate(0));
+    (actionBtn.blur(), notesOpen && closeNotes(), activate(0));
   }),
   (asideBtn.onclick = () => {
     (asideBtn.blur(), activate(1));
@@ -403,16 +470,23 @@ function refreshUi() {
       let h = HOTSPOTS.find((s) => s.fact === TESTIMONY[n].fact).hint;
       a = `Think back to ` + h.replace(/^The /, `the `);
     }
-  } else if (world.shot >= 0)
+  } else if (world.shot >= 0) {
     r =
       currentLine === `scene` ? `Look at the railing` : `Return to the terrace`;
-  else if (
+    let found = foundFacts.size,
+      total = HOTSPOTS.length;
+    if (world.shot === 3)
+      a = clueWord(total - found) + ` still to find  ·  ` + found + ` of ` + total + ` in your notebook`;
+    else if (currentLine !== `scene`)
+      a = `Noted  ·  ` + found + ` of ` + clueWord(total) + ` in your notebook`;
+  } else if (
     (t === 3
       ? (r =
           foundFacts.size === HOTSPOTS.length
             ? `Question Valentina`
             : `Meet Contessa Valentina`)
-      : t >= 0 && (r = HOTSPOTS[t].action),
+      : t >= 0 &&
+        (r = t === 0 && railingPending() ? `Look at the railing` : HOTSPOTS[t].action),
     !hasMoved)
   )
     a = isTouch
@@ -427,6 +501,8 @@ function refreshUi() {
     }
   }
   setText(byId(`guide`), a);
+  ((notesBtn.hidden = mode !== `resort` || !!wipe),
+    notesOpen && notesBtn.hidden ? closeNotes() : renderNotes());
   mode === `testimony` || (labels[0] = r);
   for (let [e, t] of choiceBtns.entries()) {
     let n = labels[e],
